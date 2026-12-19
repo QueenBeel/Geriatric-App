@@ -18,12 +18,14 @@ The app records user-entered schedules and self-reported dose actions. It does n
 | --- | --- |
 | First-time setup | Collect full name, phone number, emergency contact name, and emergency contact number. |
 | Returning users | Load the saved profile and go directly to Home. |
-| SOS / Emergency Help | Show the contact and open the phone dialer after an explicit tap. |
-| Medication Reminders | Show today's doses and upcoming schedules. |
+| SOS / Emergency Help | Show the contact and open the phone dialer only after a two-step confirmation (first tap changes button to "Are you sure?", then press-and-hold for ~5 seconds). |
+| Medication Reminders | Show today's doses, upcoming schedules, and any custom notes attached to each reminder. |
 | Manage Medications | Add, view, edit, and remove medications. |
 | Mark as Taken | Confirm a specific scheduled dose and record the action time. |
 | Notifications | Local reminders with dose details, snooze, taken, and skipped actions. |
 | Settings | Edit profile, manage reminder preferences, hide notification details, and delete all data. |
+| Symptom Tracker | Optional daily check-in to log a 1–10 pain scale rating, symptoms, and notes, remembered locally. |
+| Monthly Doctor Summary | Month-by-month summary of logged symptoms and pain scores designed for doctors to review during visits. |
 
 The first version uses one local profile per installation, works offline for core functions, and requires no account or backend. A saved phone number is not a verified identity. Calls depend on the device's calling capability and service.
 
@@ -37,15 +39,17 @@ On startup, load local data before deciding which screen to show. Display a load
 | Profile Setup | Validate and save required fields. |
 | Reminder Permission | Explain notifications; allow Enable or Not Now. |
 | Home | Greeting, date, next dose, Profile button, and the four main rows. |
-| Emergency Help | Contact name, phone number, and Call Emergency Contact. |
-| Reminders | Today's doses and their statuses; open dose details. |
+| Emergency Help | Contact name, phone number, and Call Emergency Contact (tap once for "Are you sure?", then hold ~5 seconds). |
+| Reminders | Today's doses, their statuses, and custom reminder notes; open dose details. |
 | Medication List | View medications and open Add or Details. |
 | Medication Form | Create or edit medication and schedule. |
 | Medication Details | View instructions, edit, or confirm removal. |
 | Dose Details | Mark as taken, snooze 10 minutes, or skip. |
+| Symptom Tracker | Log or update today's optional 1–10 pain rating, symptoms, and notes. |
+| Monthly Summary (Doctor View) | Select a month to review pain trends, frequent symptoms, and daily logs. |
 | Profile / Settings | Edit contact information and preferences. |
 
-Home rows, in order: **SOS / Emergency Help**, **Medication Reminders**, **Manage Medications**, and **Mark as Taken**. If multiple doses are due, Mark as Taken opens a selection list. If none are due, show “No medication is due right now.”
+Home rows, in order: **SOS / Emergency Help**, **Medication Reminders**, **Manage Medications**, **Mark as Taken**, and **Symptom & Pain Tracker**. If multiple doses are due, Mark as Taken opens a selection list. If none are due, show “No medication is due right now.”
 
 ## Design direction
 
@@ -92,9 +96,10 @@ These paths are a proposed scaffold, not files already implemented.
 | `src/screens/emergency/` | EmergencyHelp screen. |
 | `src/screens/medications/` | MedicationList, MedicationForm, MedicationDetails screens. |
 | `src/screens/reminders/` | Reminders, DoseSelection, DoseDetails screens. |
+| `src/screens/symptoms/` | SymptomTracker and MonthlySummary (Doctor View) screens. |
 | `src/screens/settings/` | Profile and settings screens. |
 | `src/components/` | ActionRow, MedicationCard, StatusBadge, FormField, PrimaryButton, ConfirmDialog. |
-| `src/models/` | Profile, Medication, Schedule, DoseOccurrence, DoseAction, Settings types. |
+| `src/models/` | Profile, Medication, Schedule, DoseOccurrence, DoseAction, SymptomEntry, Settings types. |
 | `src/services/storage/` | Repositories, schema migrations, and deletion logic. |
 | `src/services/notifications/` | Permissions, scheduling, cancellation, and notification routing. |
 | `src/services/emergency/` | Phone-number validation and dialer handoff. |
@@ -112,9 +117,10 @@ These paths are a proposed scaffold, not files already implemented.
 | --- | --- |
 | Profile | `id`, `fullName`, `phoneNumber`, `emergencyContactName`, `emergencyContactPhone`, `onboardingCompletedAt`, `createdAt`, `updatedAt` |
 | Medication | `id`, `name`, `strength`, `amountPerDose`, `instructions?`, `isActive`, `createdAt`, `updatedAt` |
-| Schedule | `id`, `medicationId`, `weekdays`, `localTimes`, `startDate`, `endDate?`, `timeZone`, `revision` |
+| Schedule | `id`, `medicationId`, `weekdays`, `localTimes`, `startDate`, `endDate?`, `reminderNote?`, `timeZone`, `revision` |
 | DoseOccurrence | `id`, `medicationId`, `scheduleId`, `scheduleRevision`, `scheduledAt`, medication/dose snapshot, `notificationIds`, `snoozedUntil?` |
 | DoseAction | `id`, `doseOccurrenceId`, `action` (`taken` or `skipped`), `recordedAt`, `undoneAt?` |
+| SymptomEntry | `id`, `date` (local `YYYY-MM-DD`), `painScore` (`1`–`10`), `symptoms` (string list), `notes?`, `recordedAt`, `updatedAt` |
 | Settings | `hideMedicationInNotifications`, reminder preferences, optional text-size preference, `schemaVersion` |
 
 Use stable IDs. Store absolute action timestamps and preserve the time-zone information needed to interpret schedules. Save a medication/dose snapshot on each occurrence so later edits do not rewrite history.
@@ -136,6 +142,7 @@ Derive Upcoming, Due, and Overdue / Not Recorded from the scheduled time and a d
 ### Dose actions and reminders
 
 - Associate each notification and action with one stable dose-occurrence ID.
+- Allow users to add and edit custom notes under medication reminders (for example, "Take with breakfast" or special timing notes) and display them directly beneath each reminder.
 - Make confirmations idempotent: repeated taps must not create duplicate taken records.
 - Provide Undo for an accidental confirmation and recompute the affected reminder state.
 - Snoozing changes only the selected occurrence, not the recurring schedule.
@@ -148,9 +155,26 @@ Derive Upcoming, Due, and Overdue / Not Recorded from the scheduled time and a d
 ### Emergency action
 
 - SOS opens an emergency screen; it does not place a call immediately.
-- Call Emergency Contact opens the dialer with the saved number.
+- Require a confirmation gap on the Call Emergency Contact button to prevent accidental calls:
+  - First tap changes the button text to **"Are you sure?"** (with a clear prompt to press and hold).
+  - The user must then **press and hold the button for ~5 seconds** (showing clear visual/countdown progress) before the phone dialer opens with the saved number.
+  - Releasing early cancels the hold and resets the progress without placing a call.
 - Handle unavailable dialer apps and invalid or missing numbers.
 - Do not claim a contact was notified, a call connected, or help was dispatched based on opening the dialer.
+
+### Symptom tracker and monthly doctor summary
+
+- Logging symptoms and pain is optional each day; users are never forced to submit an entry.
+- Pain scale runs from **1 to 10** with clear descriptive labels (not color alone) and large touch targets.
+- Allow users to log today's pain level, select or enter symptoms, and add optional notes, and edit today's entry if needed.
+- Persist all entries locally so daily logs are remembered across app restarts.
+- Provide a **Monthly Summary** view where a patient or doctor can select any month and see:
+  - Total days logged in that month.
+  - Average, highest, and lowest pain scores (1–10) plus a clear visual trend.
+  - Most frequently reported symptoms for the month.
+  - A chronological day-by-day breakdown of pain ratings, symptoms, and notes.
+- Symptom and pain entries are self-reported records to help communicate with a doctor; the app does not diagnose conditions or provide medical advice.
+- Delete All My Data removes all saved symptom and pain entries along with profile and medication data.
 
 ## Privacy and scope
 
@@ -165,13 +189,14 @@ Outside the MVP: cloud synchronization, caregiver messaging, prescriptions, drug
 ## Development roadmap
 
 - [ ] Phase 1 — Create Figma screens, reusable components, and clickable flows.
-- [ ] Phase 2 — Scaffold React Native/TypeScript, theme, and navigation.
-- [ ] Phase 3 — Add persistent profile setup and returning-user routing.
+- [x] Phase 2 — Scaffold React Native/TypeScript, theme, and navigation.
+- [x] Phase 3 — Add persistent profile setup and returning-user routing.
 - [ ] Phase 4 — Implement medication forms, schedules, and medication management.
 - [ ] Phase 5 — Implement dose occurrences, history, taken/skip/undo actions.
 - [ ] Phase 6 — Integrate local reminders, permission handling, and cancellation.
 - [ ] Phase 7 — Add emergency contact dialer flow and settings.
-- [ ] Phase 8 — Verify accessibility, privacy, Android behavior, and release readiness.
+- [ ] Phase 8 — Implement optional daily symptom tracker (1–10 pain scale) and monthly doctor summary view.
+- [ ] Phase 9 — Verify accessibility, privacy, Android behavior, and release readiness.
 
 Build one working flow at a time. Start with Welcome → Profile Setup → Home, then medication management, then reminder behavior.
 
@@ -186,9 +211,12 @@ Build one working flow at a time. Start with Welcome → Profile Setup → Home,
 - [ ] Snooze leaves the recurring schedule unchanged.
 - [ ] Permission denial, restart, time-zone changes, and daylight-saving transitions are tested.
 - [ ] Notification taps open the correct dose, including after app restart.
-- [ ] SOS opens the correct dialer number only after a user tap.
+- [ ] Custom notes can be added to medication reminders and are displayed clearly under each reminder.
+- [ ] SOS requires a two-step confirmation: first tap changes the button to "Are you sure?", and holding for ~5 seconds opens the dialer (releasing early cancels without calling).
 - [ ] Enlarged text and TalkBack support the primary flows.
-- [ ] Delete All My Data removes local records and pending app reminders.
+- [ ] Optional daily symptom and 1–10 pain logs save locally, survive app restarts, and can be edited for the current day.
+- [ ] Monthly Doctor Summary accurately aggregates a selected month's pain scores, frequent symptoms, and daily entries.
+- [ ] Delete All My Data removes local records (including symptom logs) and pending app reminders.
 
 ## Running the project
 
