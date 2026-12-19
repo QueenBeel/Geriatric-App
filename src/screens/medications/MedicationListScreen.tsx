@@ -12,7 +12,7 @@ import { colors, radii, spacing, typography } from '../../theme/tokens';
 type Props = NativeStackScreenProps<MainStackParamList, 'MedicationList'>;
 
 export function MedicationListScreen({ navigation }: Props) {
-  const { activeMedications, getScheduleForMedication } = useAppState();
+  const { activeMedications, settings, getScheduleForMedication } = useAppState();
 
   return (
     <SafeAreaView style={styles.safeArea} edges={['bottom']}>
@@ -49,6 +49,7 @@ export function MedicationListScreen({ navigation }: Props) {
                   key={med.id}
                   medication={med}
                   schedule={getScheduleForMedication(med.id)}
+                  timeFormat={settings.timeFormat}
                   onPress={() =>
                     navigation.navigate('MedicationDetails', { medicationId: med.id })
                   }

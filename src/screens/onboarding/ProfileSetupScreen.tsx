@@ -13,6 +13,8 @@ import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { OnboardingStackParamList } from '../../navigation/types';
 import { FormField } from '../../components/FormField';
 import { PrimaryButton } from '../../components/PrimaryButton';
+import { TimeFormatSelector } from '../../components/TimeFormatSelector';
+import { TimeFormat } from '../../models/types';
 import { useAppState } from '../../state/AppContext';
 import { colors, radii, spacing, typography } from '../../theme/tokens';
 import {
@@ -24,7 +26,7 @@ import {
 type Props = NativeStackScreenProps<OnboardingStackParamList, 'ProfileSetup'>;
 
 export function ProfileSetupScreen({ navigation }: Props) {
-  const { profile, saveProfile } = useAppState();
+  const { profile, settings, saveProfile, updateSettings } = useAppState();
 
   const [fullName, setFullName] = useState(profile?.fullName ?? '');
   const [phoneNumber, setPhoneNumber] = useState(profile?.phoneNumber ?? '');
@@ -34,6 +36,7 @@ export function ProfileSetupScreen({ navigation }: Props) {
   const [emergencyContactPhone, setEmergencyContactPhone] = useState(
     profile?.emergencyContactPhone ?? ''
   );
+  const [timeFormat, setTimeFormat] = useState<TimeFormat>(settings.timeFormat);
   const [errors, setErrors] = useState<ProfileValidationErrors>({});
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
@@ -61,7 +64,7 @@ export function ProfileSetupScreen({ navigation }: Props) {
 
     setSaving(true);
     try {
-      await saveProfile(input);
+      await Promise.all([saveProfile(input), updateSettings({ timeFormat })]);
       navigation.navigate('ReminderPermission');
     } catch {
       setSubmitError('Could not save your profile. Please try again.');
@@ -161,6 +164,16 @@ export function ProfileSetupScreen({ navigation }: Props) {
               />
             </View>
 
+            <View style={styles.sectionCard}>
+              <Text style={styles.sectionHeading}>Preferred Time Format</Text>
+              <Text style={styles.helperText}>
+                Choose how you prefer to enter and view medication reminder times.
+              </Text>
+              <View style={styles.timeFormatWrap}>
+                <TimeFormatSelector value={timeFormat} onChange={setTimeFormat} />
+              </View>
+            </View>
+
             <PrimaryButton
               label="Save & Continue"
               icon="arrow-forward"
@@ -225,6 +238,15 @@ const styles = StyleSheet.create({
     fontSize: typography.heading,
     fontWeight: '700',
     color: colors.textPrimary,
+    marginBottom: spacing.md,
+  },
+  helperText: {
+    fontSize: typography.caption,
+    color: colors.textSecondary,
+    marginBottom: spacing.md,
+    lineHeight: 22,
+  },
+  timeFormatWrap: {
     marginBottom: spacing.md,
   },
   bannerError: {

@@ -53,14 +53,18 @@ export interface MedicationFormInput {
   reminderNote?: string;
 }
 
+export type TimeFormat = '12h' | '24h';
+
 export interface Settings {
   hideMedicationInNotifications: boolean;
   remindersEnabled: boolean;
+  timeFormat: TimeFormat;
   schemaVersion: number;
 }
 
 export const DEFAULT_SETTINGS: Settings = {
   hideMedicationInNotifications: false,
   remindersEnabled: false,
+  timeFormat: '12h',
   schemaVersion: 1,
 };

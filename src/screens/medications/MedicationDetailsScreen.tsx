@@ -7,13 +7,13 @@ import { MainStackParamList } from '../../navigation/types';
 import { PrimaryButton } from '../../components/PrimaryButton';
 import { useAppState } from '../../state/AppContext';
 import { colors, radii, spacing, typography } from '../../theme/tokens';
-import { formatTime12h, formatWeekdaysSummary } from '../../utils/medicationValidation';
+import { formatTimeForDisplay, formatWeekdaysSummary } from '../../utils/medicationValidation';
 
 type Props = NativeStackScreenProps<MainStackParamList, 'MedicationDetails'>;
 
 export function MedicationDetailsScreen({ route, navigation }: Props) {
   const { medicationId } = route.params;
-  const { medications, getScheduleForMedication, deactivateMedication } = useAppState();
+  const { medications, settings, getScheduleForMedication, deactivateMedication } = useAppState();
 
   const medication = medications.find((m) => m.id === medicationId);
   const schedule = getScheduleForMedication(medicationId);
@@ -98,7 +98,9 @@ export function MedicationDetailsScreen({ route, navigation }: Props) {
               <Text style={styles.detailLabel}>Reminder Times</Text>
               <Text style={styles.detailValue}>
                 {schedule && schedule.localTimes.length > 0
-                  ? schedule.localTimes.map(formatTime12h).join(', ')
+                  ? schedule.localTimes
+                      .map((t) => formatTimeForDisplay(t, settings.timeFormat))
+                      .join(', ')
                   : 'Not set'}
               </Text>
             </View>

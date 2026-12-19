@@ -1,21 +1,27 @@
 import React from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { MaterialIcons } from '@expo/vector-icons';
-import { Medication, Schedule } from '../models/types';
+import { Medication, Schedule, TimeFormat } from '../models/types';
 import { colors, radii, spacing, touchTargets, typography } from '../theme/tokens';
-import { formatTime12h, formatWeekdaysSummary } from '../utils/medicationValidation';
+import { formatTimeForDisplay, formatWeekdaysSummary } from '../utils/medicationValidation';
 
 interface MedicationCardProps {
   medication: Medication;
   schedule?: Schedule;
+  timeFormat?: TimeFormat;
   onPress: () => void;
 }
 
-export function MedicationCard({ medication, schedule, onPress }: MedicationCardProps) {
+export function MedicationCard({
+  medication,
+  schedule,
+  timeFormat = '12h',
+  onPress,
+}: MedicationCardProps) {
   const daysSummary = schedule ? formatWeekdaysSummary(schedule.weekdays) : 'No schedule';
   const timesSummary =
     schedule && schedule.localTimes.length > 0
-      ? schedule.localTimes.map(formatTime12h).join(', ')
+      ? schedule.localTimes.map((t) => formatTimeForDisplay(t, timeFormat)).join(', ')
       : 'No times set';
 
   return (

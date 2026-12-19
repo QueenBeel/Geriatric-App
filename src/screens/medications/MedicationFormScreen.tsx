@@ -1,4 +1,4 @@
-import React, { useLayoutEffect, useState } from 'react';
+import React, { useLayoutEffect, useMemo, useState } from 'react';
 import {
   KeyboardAvoidingView,
   Platform,
@@ -15,16 +15,20 @@ import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { MainStackParamList } from '../../navigation/types';
 import { FormField } from '../../components/FormField';
 import { PrimaryButton } from '../../components/PrimaryButton';
+import {
+  CommonMedicationOption,
+  searchCommonMedications,
+} from '../../data/commonMedications';
 import { Weekday } from '../../models/types';
 import { useAppState } from '../../state/AppContext';
 import { colors, radii, spacing, touchTargets, typography } from '../../theme/tokens';
 import {
   ALL_WEEKDAYS,
-  formatTime12h,
+  formatTimeForDisplay,
   getTodayDateString,
   hasMedicationValidationErrors,
   MedicationValidationErrors,
-  normalizeLocalTime,
+  parseCustomTimeInput,
   validateMedicationInput,
   WEEKDAY_LABELS,
 } from '../../utils/medicationValidation';
@@ -37,8 +41,9 @@ export function MedicationFormScreen({ route, navigation }: Props) {
   const medicationId = route.params?.medicationId;
   const isEditing = Boolean(medicationId);
 
-  const { medications, getScheduleForMedication, addMedication, updateMedication } =
+  const { medications, settings, getScheduleForMedication, addMedication, updateMedication } =
     useAppState();
+  const timeFormat = settings.timeFormat;
 
   const existingMed = medicationId
     ? medications.find((m) => m.id === medicationId)
@@ -48,6 +53,8 @@ export function MedicationFormScreen({ route, navigation }: Props) {
     : undefined;
 
   const [name, setName] = useState(existingMed?.name ?? '');
+  const [showSuggestions, setShowSuggestions] = useState(false);
+  const [autofillHint, setAutofillHint] = useState<string | null>(null);
   const [strength, setStrength] = useState(existingMed?.strength ?? '');
   const [amountPerDose, setAmountPerDose] = useState(existingMed?.amountPerDose ?? '');
   const [instructions, setInstructions] = useState(existingMed?.instructions ?? '');
@@ -58,6 +65,7 @@ export function MedicationFormScreen({ route, navigation }: Props) {
     existingSchedule?.localTimes ?? ['08:00']
   );
   const [customTimeInput, setCustomTimeInput] = useState('');
+  const [customMeridiem, setCustomMeridiem] = useState<'AM' | 'PM'>('AM');
   const [customTimeError, setCustomTimeError] = useState<string | null>(null);
   const [startDate, setStartDate] = useState(
     existingSchedule?.startDate ?? getTodayDateString()
@@ -80,6 +88,30 @@ export function MedicationFormScreen({ route, navigation }: Props) {
     if (errors[field]) {
       setErrors((prev) => ({ ...prev, [field]: undefined }));
     }
+  };
+
+  const suggestions = useMemo(
+    () => (showSuggestions ? searchCommonMedications(name, 6) : []),
+    [name, showSuggestions]
+  );
+
+  const handleSelectSuggestion = (option: CommonMedicationOption) => {
+    setName(option.name);
+    clearFieldError('name');
+
+    if (!strength.trim()) {
+      setStrength(option.commonStrength);
+      clearFieldError('strength');
+    }
+    if (!amountPerDose.trim()) {
+      setAmountPerDose(option.commonAmountPerDose);
+      clearFieldError('amountPerDose');
+    }
+
+    setShowSuggestions(false);
+    setAutofillHint(
+      `Selected ${option.name}. Please verify strength and dose against your prescription label.`
+    );
   };
 
   const isEveryDay = weekdays.length === 7;
@@ -106,13 +138,19 @@ export function MedicationFormScreen({ route, navigation }: Props) {
 
   const handleAddCustomTime = () => {
     setCustomTimeError(null);
-    const normalized = normalizeLocalTime(customTimeInput);
+    const normalized = parseCustomTimeInput(customTimeInput, timeFormat, customMeridiem);
     if (!normalized) {
-      setCustomTimeError('Enter a valid 24-hour time like 09:30 or 14:15.');
+      setCustomTimeError(
+        timeFormat === '24h'
+          ? 'Enter a valid 24-hour time like 09:30 or 14:15.'
+          : 'Enter a valid 12-hour time like 9:30 or 2:15 and choose AM or PM.'
+      );
       return;
     }
     if (localTimes.includes(normalized)) {
-      setCustomTimeError(`${formatTime12h(normalized)} is already added.`);
+      setCustomTimeError(
+        `${formatTimeForDisplay(normalized, timeFormat)} is already added.`
+      );
       return;
     }
     setLocalTimes((prev) => [...prev, normalized].sort());
@@ -187,11 +225,79 @@ export function MedicationFormScreen({ route, navigation }: Props) {
                 value={name}
                 onChangeText={(text) => {
                   setName(text);
+                  setShowSuggestions(text.trim().length > 0);
+                  if (autofillHint) setAutofillHint(null);
                   clearFieldError('name');
                 }}
-                placeholder="e.g., Lisinopril"
+                placeholder="Start typing (e.g., Lisinopril, Metformin...)"
+                helperText="Type to see common medications you can tap to autofill."
                 error={errors.name}
               />
+
+              {suggestions.length > 0 ? (
+                <View style={styles.suggestionsBox} accessibilityRole="list">
+                  <View style={styles.suggestionsHeader}>
+                    <Text style={styles.suggestionsHeaderText}>
+                      Common Medications
+                    </Text>
+                    <Pressable
+                      onPress={() => setShowSuggestions(false)}
+                      accessibilityRole="button"
+                      accessibilityLabel="Hide medication suggestions"
+                      hitSlop={8}
+                    >
+                      <Text style={styles.dismissSuggestionsText}>Hide</Text>
+                    </Pressable>
+                  </View>
+
+                  {suggestions.map((option, index) => (
+                    <Pressable
+                      key={option.name}
+                      onPress={() => handleSelectSuggestion(option)}
+                      accessibilityRole="button"
+                      accessibilityLabel={`Select ${option.name}${option.brandName ? `, brand name ${option.brandName}` : ''}`}
+                      accessibilityHint="Autofills the medication name and common strength"
+                      style={({ pressed }) => [
+                        styles.suggestionRow,
+                        index > 0 && styles.suggestionDivider,
+                        pressed && styles.suggestionRowPressed,
+                      ]}
+                    >
+                      <MaterialIcons
+                        name="medication"
+                        size={22}
+                        color={colors.primary}
+                      />
+                      <View style={styles.suggestionTextWrap}>
+                        <Text style={styles.suggestionName}>
+                          {option.name}
+                          {option.brandName ? (
+                            <Text style={styles.suggestionBrand}>
+                              {' '}
+                              ({option.brandName})
+                            </Text>
+                          ) : null}
+                        </Text>
+                        <Text style={styles.suggestionMeta}>
+                          Common: {option.commonStrength} · {option.commonAmountPerDose}
+                        </Text>
+                      </View>
+                      <MaterialIcons
+                        name="north-west"
+                        size={20}
+                        color={colors.textSecondary}
+                      />
+                    </Pressable>
+                  ))}
+                </View>
+              ) : null}
+
+              {autofillHint ? (
+                <View style={styles.autofillBanner} accessibilityLiveRegion="polite">
+                  <MaterialIcons name="info-outline" size={20} color={colors.primary} />
+                  <Text style={styles.autofillBannerText}>{autofillHint}</Text>
+                </View>
+              ) : null}
 
               <FormField
                 label="Strength"
@@ -285,7 +391,9 @@ export function MedicationFormScreen({ route, navigation }: Props) {
             <View style={styles.sectionCard}>
               <Text style={styles.sectionHeading}>Reminder Times *</Text>
               <Text style={styles.helperText}>
-                Tap common times or add a custom 24-hour time (HH:MM).
+                {timeFormat === '24h'
+                  ? 'Tap common times or enter a custom 24-hour time (for example, 14:30).'
+                  : 'Tap common times or enter a custom 12-hour time (for example, 2:30) and choose AM or PM.'}
               </Text>
 
               <View style={styles.presetRow}>
@@ -307,7 +415,7 @@ export function MedicationFormScreen({ route, navigation }: Props) {
                       <Text
                         style={[styles.presetChipText, selected && styles.chipTextSelected]}
                       >
-                        {formatTime12h(time)}
+                        {formatTimeForDisplay(time, timeFormat)}
                       </Text>
                     </Pressable>
                   );
@@ -321,13 +429,47 @@ export function MedicationFormScreen({ route, navigation }: Props) {
                     setCustomTimeInput(text);
                     if (customTimeError) setCustomTimeError(null);
                   }}
-                  placeholder="HH:MM (e.g., 14:30)"
+                  placeholder={timeFormat === '24h' ? 'e.g., 14:30' : 'e.g., 2:30'}
                   placeholderTextColor={colors.textMuted}
                   keyboardType="numbers-and-punctuation"
                   autoCapitalize="none"
-                  accessibilityLabel="Custom reminder time in 24-hour HH:MM format"
+                  accessibilityLabel={
+                    timeFormat === '24h'
+                      ? 'Custom reminder time in 24-hour format'
+                      : 'Custom reminder time in 12-hour format'
+                  }
                   style={styles.customTimeInput}
                 />
+
+                {timeFormat === '12h' ? (
+                  <View style={styles.meridiemGroup} accessibilityRole="radiogroup">
+                    {(['AM', 'PM'] as const).map((period) => {
+                      const active = customMeridiem === period;
+                      return (
+                        <Pressable
+                          key={period}
+                          onPress={() => setCustomMeridiem(period)}
+                          accessibilityRole="radio"
+                          accessibilityState={{ checked: active }}
+                          style={[
+                            styles.meridiemBtn,
+                            active && styles.meridiemBtnActive,
+                          ]}
+                        >
+                          <Text
+                            style={[
+                              styles.meridiemText,
+                              active && styles.meridiemTextActive,
+                            ]}
+                          >
+                            {period}
+                          </Text>
+                        </Pressable>
+                      );
+                    })}
+                  </View>
+                ) : null}
+
                 <PrimaryButton
                   label="Add"
                   icon="add"
@@ -350,11 +492,13 @@ export function MedicationFormScreen({ route, navigation }: Props) {
                   <View style={styles.selectedTimesList}>
                     {localTimes.map((time) => (
                       <View key={time} style={styles.selectedTimePill}>
-                        <Text style={styles.selectedTimeText}>{formatTime12h(time)}</Text>
+                        <Text style={styles.selectedTimeText}>
+                          {formatTimeForDisplay(time, timeFormat)}
+                        </Text>
                         <Pressable
                           onPress={() => handleRemoveTime(time)}
                           accessibilityRole="button"
-                          accessibilityLabel={`Remove ${formatTime12h(time)}`}
+                          accessibilityLabel={`Remove ${formatTimeForDisplay(time, timeFormat)}`}
                           hitSlop={8}
                           style={styles.removeTimeBtn}
                         >
@@ -553,12 +697,14 @@ const styles = StyleSheet.create({
   },
   customTimeRow: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     alignItems: 'center',
     gap: spacing.sm,
     marginBottom: spacing.sm,
   },
   customTimeInput: {
     flex: 1,
+    minWidth: 120,
     minHeight: touchTargets.primaryButton,
     backgroundColor: colors.surface,
     borderWidth: 2,
@@ -568,8 +714,34 @@ const styles = StyleSheet.create({
     fontSize: typography.body,
     color: colors.textPrimary,
   },
+  meridiemGroup: {
+    flexDirection: 'row',
+    borderRadius: radii.md,
+    borderWidth: 2,
+    borderColor: colors.primary,
+    overflow: 'hidden',
+  },
+  meridiemBtn: {
+    minWidth: 52,
+    minHeight: touchTargets.primaryButton - 4,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: spacing.sm,
+    backgroundColor: colors.surface,
+  },
+  meridiemBtnActive: {
+    backgroundColor: colors.primary,
+  },
+  meridiemText: {
+    fontSize: typography.body,
+    fontWeight: '700',
+    color: colors.primary,
+  },
+  meridiemTextActive: {
+    color: colors.textOnPrimary,
+  },
   addTimeBtn: {
-    minWidth: 100,
+    minWidth: 96,
   },
   selectedTimesBox: {
     marginTop: spacing.sm,
@@ -620,6 +792,83 @@ const styles = StyleSheet.create({
     fontSize: typography.caption,
     fontWeight: '600',
     color: colors.danger,
+    lineHeight: 22,
+  },
+  suggestionsBox: {
+    marginTop: -spacing.sm,
+    marginBottom: spacing.lg,
+    backgroundColor: colors.surface,
+    borderRadius: radii.md,
+    borderWidth: 2,
+    borderColor: colors.primary,
+    overflow: 'hidden',
+  },
+  suggestionsHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    backgroundColor: colors.primarySoft,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.xs,
+  },
+  suggestionsHeaderText: {
+    fontSize: typography.caption,
+    fontWeight: '700',
+    color: colors.primary,
+  },
+  dismissSuggestionsText: {
+    fontSize: typography.caption,
+    fontWeight: '700',
+    color: colors.primary,
+    textDecorationLine: 'underline',
+  },
+  suggestionRow: {
+    minHeight: 54,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.sm,
+    backgroundColor: colors.surface,
+  },
+  suggestionRowPressed: {
+    backgroundColor: colors.surfaceMuted,
+  },
+  suggestionDivider: {
+    borderTopWidth: 1,
+    borderTopColor: colors.surfaceMuted,
+  },
+  suggestionTextWrap: {
+    flex: 1,
+  },
+  suggestionName: {
+    fontSize: typography.body,
+    fontWeight: '700',
+    color: colors.textPrimary,
+  },
+  suggestionBrand: {
+    fontWeight: '500',
+    color: colors.textSecondary,
+  },
+  suggestionMeta: {
+    fontSize: typography.caption,
+    color: colors.textSecondary,
+    marginTop: 2,
+  },
+  autofillBanner: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: spacing.xs,
+    backgroundColor: colors.primarySoft,
+    borderRadius: radii.md,
+    padding: spacing.sm,
+    marginTop: -spacing.sm,
+    marginBottom: spacing.lg,
+  },
+  autofillBannerText: {
+    flex: 1,
+    fontSize: typography.caption,
+    color: colors.textPrimary,
     lineHeight: 22,
   },
 });

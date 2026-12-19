@@ -1,4 +1,4 @@
-import { MedicationFormInput, Weekday } from '../models/types';
+import { MedicationFormInput, TimeFormat, Weekday } from '../models/types';
 
 export const ALL_WEEKDAYS: Weekday[] = [0, 1, 2, 3, 4, 5, 6];
 
@@ -65,6 +65,47 @@ export function formatTime12h(localTime: string): string {
   const period = h >= 12 ? 'PM' : 'AM';
   const displayHour = h % 12 === 0 ? 12 : h % 12;
   return `${displayHour}:${mStr} ${period}`;
+}
+
+export function formatTimeForDisplay(
+  localTime: string,
+  timeFormat: TimeFormat = '12h'
+): string {
+  const normalized = normalizeLocalTime(localTime);
+  if (!normalized) return localTime;
+  return timeFormat === '24h' ? normalized : formatTime12h(normalized);
+}
+
+/**
+ * Parses a custom time typed by the user in either 12h or 24h mode
+ * and returns a canonical 24-hour "HH:MM" string, or null if invalid.
+ */
+export function parseCustomTimeInput(
+  raw: string,
+  timeFormat: TimeFormat,
+  meridiem: 'AM' | 'PM' = 'AM'
+): string | null {
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+
+  if (timeFormat === '24h') {
+    return normalizeLocalTime(trimmed);
+  }
+
+  // 12-hour mode: allow optional inline AM/PM or use the selected meridiem toggle
+  const match12 = /^(1[0-2]|0?[1-9]):([0-5]\d)(?:\s*(am|pm))?$/i.exec(trimmed);
+  if (!match12) return null;
+
+  const hour12 = Number(match12[1]);
+  const minutes = match12[2];
+  const period = (match12[3]?.toUpperCase() as 'AM' | 'PM' | undefined) ?? meridiem;
+
+  let hour24 = hour12 % 12;
+  if (period === 'PM') {
+    hour24 += 12;
+  }
+
+  return `${String(hour24).padStart(2, '0')}:${minutes}`;
 }
 
 export function formatWeekdaysSummary(weekdays: Weekday[]): string {
