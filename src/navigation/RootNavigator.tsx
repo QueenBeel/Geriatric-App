@@ -1,0 +1,94 @@
+import React from 'react';
+import { NavigationContainer } from '@react-navigation/native';
+import { createNativeStackNavigator } from '@react-navigation/native-stack';
+import { LoadingView } from '../components/LoadingView';
+import { useAppState } from '../state/AppContext';
+import { colors, typography } from '../theme/tokens';
+import { MainStackParamList, OnboardingStackParamList } from './types';
+import { WelcomeScreen } from '../screens/onboarding/WelcomeScreen';
+import { ProfileSetupScreen } from '../screens/onboarding/ProfileSetupScreen';
+import { ReminderPermissionScreen } from '../screens/onboarding/ReminderPermissionScreen';
+import { HomeScreen } from '../screens/home/HomeScreen';
+import { FeaturePlaceholderScreen } from '../screens/home/FeaturePlaceholderScreen';
+import { ProfileSettingsScreen } from '../screens/settings/ProfileSettingsScreen';
+
+const OnboardingStack = createNativeStackNavigator<OnboardingStackParamList>();
+const MainStack = createNativeStackNavigator<MainStackParamList>();
+
+const sharedScreenOptions = {
+  headerStyle: {
+    backgroundColor: colors.surface,
+  },
+  headerTintColor: colors.textPrimary,
+  headerTitleStyle: {
+    fontSize: typography.heading,
+    fontWeight: '700' as const,
+  },
+  contentStyle: {
+    backgroundColor: colors.background,
+  },
+};
+
+function OnboardingNavigator() {
+  return (
+    <OnboardingStack.Navigator screenOptions={sharedScreenOptions}>
+      <OnboardingStack.Screen
+        name="Welcome"
+        component={WelcomeScreen}
+        options={{ headerShown: false }}
+      />
+      <OnboardingStack.Screen
+        name="ProfileSetup"
+        component={ProfileSetupScreen}
+        options={{ title: 'Profile Setup' }}
+      />
+      <OnboardingStack.Screen
+        name="ReminderPermission"
+        component={ReminderPermissionScreen}
+        options={{ title: 'Reminders' }}
+      />
+    </OnboardingStack.Navigator>
+  );
+}
+
+function MainNavigator() {
+  return (
+    <MainStack.Navigator screenOptions={sharedScreenOptions}>
+      <MainStack.Screen
+        name="Home"
+        component={HomeScreen}
+        options={{ headerShown: false }}
+      />
+      <MainStack.Screen
+        name="ProfileSettings"
+        component={ProfileSettingsScreen}
+        options={{ title: 'Profile & Settings' }}
+      />
+      <MainStack.Screen
+        name="FeaturePlaceholder"
+        component={FeaturePlaceholderScreen}
+        options={({ route }) => ({ title: route.params.title })}
+      />
+    </MainStack.Navigator>
+  );
+}
+
+export function RootNavigator() {
+  const { status, error, isOnboarded, reload } = useAppState();
+
+  // Wait for storage initialization before deciding which flow to show
+  // so returning users never see an onboarding flash.
+  if (status === 'loading') {
+    return <LoadingView message="Loading your profile..." />;
+  }
+
+  if (status === 'error') {
+    return <LoadingView error={error} onRetry={reload} />;
+  }
+
+  return (
+    <NavigationContainer>
+      {isOnboarded ? <MainNavigator /> : <OnboardingNavigator />}
+    </NavigationContainer>
+  );
+}
