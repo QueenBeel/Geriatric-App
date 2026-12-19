@@ -191,7 +191,7 @@ Outside the MVP: cloud synchronization, caregiver messaging, prescriptions, drug
 - [ ] Phase 1 — Create Figma screens, reusable components, and clickable flows.
 - [x] Phase 2 — Scaffold React Native/TypeScript, theme, and navigation.
 - [x] Phase 3 — Add persistent profile setup and returning-user routing.
-- [ ] Phase 4 — Implement medication forms, schedules, and medication management.
+- [x] Phase 4 — Implement medication forms, schedules, and medication management.
 - [ ] Phase 5 — Implement dose occurrences, history, taken/skip/undo actions.
 - [ ] Phase 6 — Integrate local reminders, permission handling, and cancellation.
 - [ ] Phase 7 — Add emergency contact dialer flow and settings.

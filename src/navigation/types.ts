@@ -7,6 +7,9 @@ export type OnboardingStackParamList = {
 export type MainStackParamList = {
   Home: undefined;
   ProfileSettings: undefined;
+  MedicationList: undefined;
+  MedicationForm: { medicationId?: string } | undefined;
+  MedicationDetails: { medicationId: string };
   FeaturePlaceholder: {
     title: string;
     message: string;

@@ -1,6 +1,15 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
-import { DEFAULT_SETTINGS, Profile, ProfileInput, Settings } from '../models/types';
+import {
+  DEFAULT_SETTINGS,
+  Medication,
+  MedicationFormInput,
+  Profile,
+  ProfileInput,
+  Schedule,
+  Settings,
+} from '../models/types';
 import { profileRepository } from '../services/storage/profileRepository';
+import { medicationRepository } from '../services/storage/medicationRepository';
 
 export type AppInitStatus = 'loading' | 'ready' | 'error';
 
@@ -9,11 +18,18 @@ interface AppContextValue {
   error: string | null;
   profile: Profile | null;
   settings: Settings;
+  medications: Medication[];
+  activeMedications: Medication[];
+  schedules: Schedule[];
   isOnboarded: boolean;
   reload: () => Promise<void>;
   saveProfile: (input: ProfileInput) => Promise<Profile>;
   completeOnboarding: (remindersEnabled: boolean) => Promise<void>;
   updateSettings: (partial: Partial<Settings>) => Promise<void>;
+  getScheduleForMedication: (medicationId: string) => Schedule | undefined;
+  addMedication: (input: MedicationFormInput) => Promise<Medication>;
+  updateMedication: (medicationId: string, input: MedicationFormInput) => Promise<Medication>;
+  deactivateMedication: (medicationId: string) => Promise<void>;
   deleteAllData: () => Promise<void>;
 }
 
@@ -24,17 +40,23 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [error, setError] = useState<string | null>(null);
   const [profile, setProfile] = useState<Profile | null>(null);
   const [settings, setSettings] = useState<Settings>(DEFAULT_SETTINGS);
+  const [medications, setMedications] = useState<Medication[]>([]);
+  const [schedules, setSchedules] = useState<Schedule[]>([]);
 
   const loadInitialData = useCallback(async () => {
     setStatus('loading');
     setError(null);
     try {
-      const [loadedProfile, loadedSettings] = await Promise.all([
+      const [loadedProfile, loadedSettings, loadedMeds, loadedSchedules] = await Promise.all([
         profileRepository.getProfile(),
         profileRepository.getSettings(),
+        medicationRepository.getAllMedications(),
+        medicationRepository.getAllSchedules(),
       ]);
       setProfile(loadedProfile);
       setSettings(loadedSettings);
+      setMedications(loadedMeds);
+      setSchedules(loadedSchedules);
       setStatus('ready');
     } catch {
       setError('We could not load your saved data. Please try again.');
@@ -64,11 +86,58 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     setSettings(nextSettings);
   }, []);
 
+  const getScheduleForMedication = useCallback(
+    (medicationId: string): Schedule | undefined => {
+      return schedules.find((s) => s.medicationId === medicationId);
+    },
+    [schedules]
+  );
+
+  const addMedication = useCallback(async (input: MedicationFormInput): Promise<Medication> => {
+    const { medication, schedule } = await medicationRepository.createMedicationWithSchedule(input);
+    setMedications((prev) => [...prev, medication]);
+    setSchedules((prev) => [...prev, schedule]);
+    return medication;
+  }, []);
+
+  const updateMedication = useCallback(
+    async (medicationId: string, input: MedicationFormInput): Promise<Medication> => {
+      const { medication, schedule } = await medicationRepository.updateMedicationWithSchedule(
+        medicationId,
+        input
+      );
+      setMedications((prev) => prev.map((m) => (m.id === medicationId ? medication : m)));
+      setSchedules((prev) => {
+        const exists = prev.some((s) => s.medicationId === medicationId);
+        return exists
+          ? prev.map((s) => (s.medicationId === medicationId ? schedule : s))
+          : [...prev, schedule];
+      });
+      return medication;
+    },
+    []
+  );
+
+  const deactivateMedication = useCallback(async (medicationId: string): Promise<void> => {
+    const updated = await medicationRepository.deactivateMedication(medicationId);
+    setMedications((prev) => prev.map((m) => (m.id === medicationId ? updated : m)));
+  }, []);
+
   const deleteAllData = useCallback(async (): Promise<void> => {
-    await profileRepository.deleteAllData();
+    await Promise.all([
+      profileRepository.deleteAllData(),
+      medicationRepository.deleteAllMedicationData(),
+    ]);
     setProfile(null);
     setSettings(DEFAULT_SETTINGS);
+    setMedications([]);
+    setSchedules([]);
   }, []);
+
+  const activeMedications = useMemo(
+    () => medications.filter((m) => m.isActive),
+    [medications]
+  );
 
   const isOnboarded = Boolean(profile?.onboardingCompletedAt);
 
@@ -78,11 +147,18 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       error,
       profile,
       settings,
+      medications,
+      activeMedications,
+      schedules,
       isOnboarded,
       reload: loadInitialData,
       saveProfile,
       completeOnboarding,
       updateSettings,
+      getScheduleForMedication,
+      addMedication,
+      updateMedication,
+      deactivateMedication,
       deleteAllData,
     }),
     [
@@ -90,11 +166,18 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       error,
       profile,
       settings,
+      medications,
+      activeMedications,
+      schedules,
       isOnboarded,
       loadInitialData,
       saveProfile,
       completeOnboarding,
       updateSettings,
+      getScheduleForMedication,
+      addMedication,
+      updateMedication,
+      deactivateMedication,
       deleteAllData,
     ]
   );

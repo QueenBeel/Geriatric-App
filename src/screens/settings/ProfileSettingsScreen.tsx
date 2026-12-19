@@ -11,6 +11,8 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { MaterialIcons } from '@expo/vector-icons';
 import { FormField } from '../../components/FormField';
 import { PrimaryButton } from '../../components/PrimaryButton';
+import { TimeFormatSelector } from '../../components/TimeFormatSelector';
+import { TimeFormat } from '../../models/types';
 import { useAppState } from '../../state/AppContext';
 import { colors, radii, spacing, typography } from '../../theme/tokens';
 import {
@@ -20,7 +22,7 @@ import {
 } from '../../utils/validation';
 
 export function ProfileSettingsScreen() {
-  const { profile, settings, saveProfile, deleteAllData } = useAppState();
+  const { profile, settings, saveProfile, updateSettings, deleteAllData } = useAppState();
 
   const [fullName, setFullName] = useState(profile?.fullName ?? '');
   const [phoneNumber, setPhoneNumber] = useState(profile?.phoneNumber ?? '');
@@ -196,6 +198,16 @@ export function ProfileSettingsScreen() {
                   {settings.remindersEnabled ? 'Enabled' : 'Not enabled yet'}
                 </Text>
               </Text>
+
+              <View style={styles.timeFormatBlock}>
+                <Text style={styles.subHeading}>Time Format</Text>
+                <TimeFormatSelector
+                  value={settings.timeFormat}
+                  onChange={(next: TimeFormat) => {
+                    void updateSettings({ timeFormat: next });
+                  }}
+                />
+              </View>
             </View>
 
             <View style={styles.dangerCard}>
@@ -297,6 +309,15 @@ const styles = StyleSheet.create({
     lineHeight: 26,
   },
   infoBold: {
+    fontWeight: '700',
+    color: colors.textPrimary,
+  },
+  timeFormatBlock: {
+    marginTop: spacing.md,
+    gap: spacing.sm,
+  },
+  subHeading: {
+    fontSize: typography.body,
     fontWeight: '700',
     color: colors.textPrimary,
   },
