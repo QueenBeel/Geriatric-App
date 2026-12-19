@@ -12,10 +12,16 @@ import { formatTodayDate, getTimeGreeting } from '../../utils/validation';
 type Props = NativeStackScreenProps<MainStackParamList, 'Home'>;
 
 export function HomeScreen({ navigation }: Props) {
-  const { profile } = useAppState();
+  const { profile, activeMedications } = useAppState();
   const firstName = profile?.fullName.trim().split(/\s+/)[0] || 'there';
   const greeting = `${getTimeGreeting()}, ${firstName}`;
   const todayLabel = formatTodayDate();
+  const medCountSubtitle =
+    activeMedications.length === 0
+      ? 'Add, view, edit, or remove medications'
+      : activeMedications.length === 1
+        ? '1 active medication'
+        : `${activeMedications.length} active medications`;
 
   return (
     <SafeAreaView style={styles.safeArea}>
@@ -101,17 +107,10 @@ export function HomeScreen({ navigation }: Props) {
 
           <ActionRow
             title="Manage Medications"
-            subtitle="Add, view, edit, or remove medications"
+            subtitle={medCountSubtitle}
             icon="medication"
             accessibilityHint="Opens your medication list"
-            onPress={() =>
-              navigation.navigate('FeaturePlaceholder', {
-                title: 'Manage Medications',
-                message:
-                  'Adding, editing, and scheduling medications will be implemented in Phase 4.',
-                phaseLabel: 'Phase 4',
-              })
-            }
+            onPress={() => navigation.navigate('MedicationList')}
           />
 
           <ActionRow

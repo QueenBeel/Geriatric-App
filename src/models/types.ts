@@ -16,6 +16,43 @@ export interface ProfileInput {
   emergencyContactPhone: string;
 }
 
+export type Weekday = 0 | 1 | 2 | 3 | 4 | 5 | 6; // 0 = Sun ... 6 = Sat
+
+export interface Medication {
+  id: string;
+  name: string;
+  strength: string;
+  amountPerDose: string;
+  instructions?: string;
+  isActive: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface Schedule {
+  id: string;
+  medicationId: string;
+  weekdays: Weekday[];
+  localTimes: string[]; // Sorted unique "HH:MM" (24-hour) strings
+  startDate: string; // "YYYY-MM-DD"
+  endDate?: string; // "YYYY-MM-DD"
+  reminderNote?: string;
+  timeZone: string;
+  revision: number;
+}
+
+export interface MedicationFormInput {
+  name: string;
+  strength: string;
+  amountPerDose: string;
+  instructions?: string;
+  weekdays: Weekday[];
+  localTimes: string[];
+  startDate: string;
+  endDate?: string;
+  reminderNote?: string;
+}
+
 export interface Settings {
   hideMedicationInNotifications: boolean;
   remindersEnabled: boolean;

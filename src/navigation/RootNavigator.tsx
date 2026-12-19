@@ -11,6 +11,9 @@ import { ReminderPermissionScreen } from '../screens/onboarding/ReminderPermissi
 import { HomeScreen } from '../screens/home/HomeScreen';
 import { FeaturePlaceholderScreen } from '../screens/home/FeaturePlaceholderScreen';
 import { ProfileSettingsScreen } from '../screens/settings/ProfileSettingsScreen';
+import { MedicationListScreen } from '../screens/medications/MedicationListScreen';
+import { MedicationFormScreen } from '../screens/medications/MedicationFormScreen';
+import { MedicationDetailsScreen } from '../screens/medications/MedicationDetailsScreen';
 
 const OnboardingStack = createNativeStackNavigator<OnboardingStackParamList>();
 const MainStack = createNativeStackNavigator<MainStackParamList>();
@@ -63,6 +66,21 @@ function MainNavigator() {
         name="ProfileSettings"
         component={ProfileSettingsScreen}
         options={{ title: 'Profile & Settings' }}
+      />
+      <MainStack.Screen
+        name="MedicationList"
+        component={MedicationListScreen}
+        options={{ title: 'Manage Medications' }}
+      />
+      <MainStack.Screen
+        name="MedicationForm"
+        component={MedicationFormScreen}
+        options={{ title: 'Add Medication' }}
+      />
+      <MainStack.Screen
+        name="MedicationDetails"
+        component={MedicationDetailsScreen}
+        options={{ title: 'Medication Details' }}
       />
       <MainStack.Screen
         name="FeaturePlaceholder"
