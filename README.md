@@ -329,3 +329,4 @@ Before publication, verify the then-current Android and Google Play requirements
 - For those who are colorblind, I would like to add options to change the color theme.
 - After hitting the take button, they can go back to that scheduled medicine and see that they have already taken this medicine, and see the time they took the medicine as well, (dictated by whatever time they hit the 'take' button). This will come up as a reminder; there should be a button on the rightmost side of the medicines that will take them to a log of when they took their medications.
 - During setup, they should be allowed to choose 12-hour format or 24-hour format.
+- 'home bar' for the four tabs including SOS, Medications, and home
