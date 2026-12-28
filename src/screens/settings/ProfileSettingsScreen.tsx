@@ -4,6 +4,7 @@ import {
   Platform,
   ScrollView,
   StyleSheet,
+  Switch,
   Text,
   View,
 } from 'react-native';
@@ -22,7 +23,16 @@ import {
 } from '../../utils/validation';
 
 export function ProfileSettingsScreen() {
-  const { profile, settings, saveProfile, updateSettings, deleteAllData } = useAppState();
+  const {
+    profile,
+    settings,
+    notificationPermission,
+    saveProfile,
+    updateSettings,
+    enableReminders,
+    openNotificationSettings,
+    deleteAllData,
+  } = useAppState();
 
   const [fullName, setFullName] = useState(profile?.fullName ?? '');
   const [phoneNumber, setPhoneNumber] = useState(profile?.phoneNumber ?? '');
@@ -40,6 +50,41 @@ export function ProfileSettingsScreen() {
   } | null>(null);
   const [confirmingDelete, setConfirmingDelete] = useState(false);
   const [deleting, setDeleting] = useState(false);
+  const [updatingReminders, setUpdatingReminders] = useState(false);
+
+  const handleToggleReminders = async (nextValue: boolean) => {
+    setStatusBanner(null);
+    setUpdatingReminders(true);
+    try {
+      if (nextValue) {
+        const perm = await enableReminders();
+        if (perm === 'granted') {
+          setStatusBanner({
+            type: 'success',
+            text: 'Medication reminders are now enabled.',
+          });
+        } else if (perm === 'denied') {
+          setStatusBanner({
+            type: 'error',
+            text: 'Notification permission is blocked in your device settings. Tap “Open Device Settings” below to allow notifications.',
+          });
+        } else if (perm === 'unavailable') {
+          setStatusBanner({
+            type: 'error',
+            text: 'Local reminder notifications are only available on iOS and Android devices.',
+          });
+        }
+      } else {
+        await updateSettings({ remindersEnabled: false });
+        setStatusBanner({
+          type: 'success',
+          text: 'Medication reminders turned off and pending alerts canceled.',
+        });
+      }
+    } finally {
+      setUpdatingReminders(false);
+    }
+  };
 
   const clearFieldError = (field: keyof ProfileValidationErrors) => {
     if (errors[field]) {
@@ -191,13 +236,72 @@ export function ProfileSettingsScreen() {
             </View>
 
             <View style={styles.card}>
-              <Text style={styles.sectionHeading}>Preferences</Text>
-              <Text style={styles.infoText}>
-                Medication Reminders:{' '}
-                <Text style={styles.infoBold}>
-                  {settings.remindersEnabled ? 'Enabled' : 'Not enabled yet'}
-                </Text>
+              <Text style={styles.sectionHeading}>Reminders & Privacy</Text>
+
+              <View style={styles.toggleRow}>
+                <View style={styles.toggleTextBlock}>
+                  <Text style={styles.subHeading}>Medication Reminders</Text>
+                  <Text style={styles.toggleDescription}>
+                    {notificationPermission === 'unavailable'
+                      ? 'Available on Android and iOS devices (not in web browsers).'
+                      : notificationPermission === 'denied'
+                        ? 'Permission is currently blocked in your device settings.'
+                        : settings.remindersEnabled
+                          ? 'Scheduled local alerts are active for upcoming doses.'
+                          : 'Turn on to receive local alerts when doses are due.'}
+                  </Text>
+                </View>
+                <Switch
+                  value={settings.remindersEnabled && notificationPermission === 'granted'}
+                  onValueChange={(val) => {
+                    void handleToggleReminders(val);
+                  }}
+                  disabled={updatingReminders || notificationPermission === 'unavailable'}
+                  trackColor={{ false: colors.border, true: colors.primary }}
+                  thumbColor={colors.surface}
+                  accessibilityLabel="Enable Medication Reminders"
+                />
+              </View>
+
+              {notificationPermission === 'denied' ? (
+                <PrimaryButton
+                  label="Open Device Settings"
+                  icon="settings"
+                  variant="secondary"
+                  onPress={() => {
+                    void openNotificationSettings();
+                  }}
+                  style={styles.recoveryButton}
+                />
+              ) : null}
+
+              <View style={styles.divider} />
+
+              <View style={styles.toggleRow}>
+                <View style={styles.toggleTextBlock}>
+                  <Text style={styles.subHeading}>Hide Medication Names</Text>
+                  <Text style={styles.toggleDescription}>
+                    Show generic text (“Medication Reminder”) on the lock screen instead of
+                    medication names and doses.
+                  </Text>
+                </View>
+                <Switch
+                  value={settings.hideMedicationInNotifications}
+                  onValueChange={(val) => {
+                    void updateSettings({ hideMedicationInNotifications: val });
+                  }}
+                  trackColor={{ false: colors.border, true: colors.primary }}
+                  thumbColor={colors.surface}
+                  accessibilityLabel="Hide medication names in notifications"
+                />
+              </View>
+
+              <Text style={styles.disclaimerText}>
+                Note: Reminder delivery depends on your device’s notification and battery
+                settings and cannot be guaranteed.
               </Text>
+
+              <View style={styles.divider} />
 
               <View style={styles.timeFormatBlock}>
                 <Text style={styles.subHeading}>Time Format</Text>
@@ -320,6 +424,35 @@ const styles = StyleSheet.create({
     fontSize: typography.body,
     fontWeight: '700',
     color: colors.textPrimary,
+  },
+  toggleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: spacing.md,
+  },
+  toggleTextBlock: {
+    flex: 1,
+    gap: 2,
+  },
+  toggleDescription: {
+    fontSize: typography.caption,
+    color: colors.textSecondary,
+    lineHeight: 22,
+  },
+  recoveryButton: {
+    marginTop: spacing.md,
+  },
+  divider: {
+    height: 1,
+    backgroundColor: colors.surfaceMuted,
+    marginVertical: spacing.md,
+  },
+  disclaimerText: {
+    fontSize: typography.caption - 1,
+    color: colors.textMuted,
+    marginTop: spacing.sm,
+    lineHeight: 20,
   },
   dangerCard: {
     backgroundColor: colors.dangerSoft,

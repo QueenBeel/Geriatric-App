@@ -1,4 +1,13 @@
-import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import React, {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
+import { AppState } from 'react-native';
 import {
   DEFAULT_SETTINGS,
   DoseAction,
@@ -15,6 +24,16 @@ import { profileRepository } from '../services/storage/profileRepository';
 import { medicationRepository } from '../services/storage/medicationRepository';
 import { doseRepository } from '../services/storage/doseRepository';
 import { reconcileOccurrences } from '../domain/doseScheduling';
+import {
+  cancelAllScheduledNotifications,
+  cancelOccurrenceNotifications,
+  getNotificationPermissionStatus,
+  initializeNotifications,
+  NotificationPermissionStatus,
+  openSystemNotificationSettings,
+  requestNotificationPermission,
+  syncDoseNotifications,
+} from '../services/notifications/notificationService';
 
 export type AppInitStatus = 'loading' | 'ready' | 'error';
 
@@ -28,11 +47,15 @@ interface AppContextValue {
   schedules: Schedule[];
   doseOccurrences: DoseOccurrence[];
   doseActions: DoseAction[];
+  notificationPermission: NotificationPermissionStatus;
   isOnboarded: boolean;
   reload: () => Promise<void>;
   saveProfile: (input: ProfileInput) => Promise<Profile>;
-  completeOnboarding: (remindersEnabled: boolean) => Promise<void>;
+  completeOnboarding: (remindersEnabled: boolean) => Promise<NotificationPermissionStatus>;
   updateSettings: (partial: Partial<Settings>) => Promise<void>;
+  enableReminders: () => Promise<NotificationPermissionStatus>;
+  refreshNotificationPermission: () => Promise<NotificationPermissionStatus>;
+  openNotificationSettings: () => Promise<void>;
   getScheduleForMedication: (medicationId: string) => Schedule | undefined;
   addMedication: (input: MedicationFormInput) => Promise<Medication>;
   updateMedication: (medicationId: string, input: MedicationFormInput) => Promise<Medication>;
@@ -55,11 +78,44 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [schedules, setSchedules] = useState<Schedule[]>([]);
   const [doseOccurrences, setDoseOccurrences] = useState<DoseOccurrence[]>([]);
   const [doseActions, setDoseActions] = useState<DoseAction[]>([]);
+  const [notificationPermission, setNotificationPermission] =
+    useState<NotificationPermissionStatus>('undetermined');
+
+  const latestRef = useRef({
+    medications,
+    schedules,
+    doseOccurrences,
+    doseActions,
+    settings,
+  });
+  latestRef.current = {
+    medications,
+    schedules,
+    doseOccurrences,
+    doseActions,
+    settings,
+  };
+
+  const syncAndPersistOccurrences = useCallback(
+    async (
+      occurrences: DoseOccurrence[],
+      actions: DoseAction[],
+      activeSettings: Settings
+    ): Promise<DoseOccurrence[]> => {
+      const synced = await syncDoseNotifications(occurrences, actions, activeSettings);
+      await doseRepository.saveOccurrences(synced);
+      setDoseOccurrences(synced);
+      return synced;
+    },
+    []
+  );
 
   const loadInitialData = useCallback(async () => {
     setStatus('loading');
     setError(null);
     try {
+      await initializeNotifications();
+
       const [
         loadedProfile,
         loadedSettings,
@@ -67,6 +123,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         loadedSchedules,
         loadedOccurrences,
         loadedActions,
+        permStatus,
       ] = await Promise.all([
         profileRepository.getProfile(),
         profileRepository.getSettings(),
@@ -74,6 +131,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         medicationRepository.getAllSchedules(),
         doseRepository.getAllOccurrences(),
         doseRepository.getAllActions(),
+        getNotificationPermissionStatus(),
       ]);
 
       const reconciled = reconcileOccurrences(
@@ -82,14 +140,20 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         loadedMeds,
         loadedSchedules
       );
-      await doseRepository.saveOccurrences(reconciled);
+      const synced = await syncDoseNotifications(
+        reconciled,
+        loadedActions,
+        loadedSettings
+      );
+      await doseRepository.saveOccurrences(synced);
 
       setProfile(loadedProfile);
       setSettings(loadedSettings);
       setMedications(loadedMeds);
       setSchedules(loadedSchedules);
-      setDoseOccurrences(reconciled);
+      setDoseOccurrences(synced);
       setDoseActions(loadedActions);
+      setNotificationPermission(permStatus);
       setStatus('ready');
     } catch {
       setError('We could not load your saved data. Please try again.');
@@ -101,22 +165,108 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     void loadInitialData();
   }, [loadInitialData]);
 
+  // Reconcile doses, refresh OS permission status, and resync reminders when
+  // returning to the foreground (covers device restarts, time changes, and
+  // returning from system notification settings).
+  useEffect(() => {
+    const subscription = AppState.addEventListener('change', (nextState) => {
+      if (nextState !== 'active' || status !== 'ready') return;
+      void (async () => {
+        const perm = await getNotificationPermissionStatus();
+        setNotificationPermission(perm);
+        const current = latestRef.current;
+        const reconciled = reconcileOccurrences(
+          current.doseOccurrences,
+          current.doseActions,
+          current.medications,
+          current.schedules
+        );
+        await syncAndPersistOccurrences(
+          reconciled,
+          current.doseActions,
+          current.settings
+        );
+      })();
+    });
+
+    return () => {
+      subscription.remove();
+    };
+  }, [status, syncAndPersistOccurrences]);
+
   const saveProfile = useCallback(async (input: ProfileInput): Promise<Profile> => {
     const saved = await profileRepository.saveProfile(input);
     setProfile(saved);
     return saved;
   }, []);
 
-  const completeOnboarding = useCallback(async (remindersEnabled: boolean): Promise<void> => {
-    const nextSettings = await profileRepository.saveSettings({ remindersEnabled });
-    const completedProfile = await profileRepository.completeOnboarding();
-    setSettings(nextSettings);
-    setProfile(completedProfile);
-  }, []);
+  const completeOnboarding = useCallback(
+    async (remindersEnabled: boolean): Promise<NotificationPermissionStatus> => {
+      let permStatus = await getNotificationPermissionStatus();
+      if (remindersEnabled) {
+        permStatus = await requestNotificationPermission();
+      }
+      setNotificationPermission(permStatus);
 
-  const updateSettings = useCallback(async (partial: Partial<Settings>): Promise<void> => {
-    const nextSettings = await profileRepository.saveSettings(partial);
+      const effectiveEnabled = remindersEnabled && permStatus === 'granted';
+      const nextSettings = await profileRepository.saveSettings({
+        remindersEnabled: effectiveEnabled,
+      });
+      const completedProfile = await profileRepository.completeOnboarding();
+      setSettings(nextSettings);
+      setProfile(completedProfile);
+      return permStatus;
+    },
+    []
+  );
+
+  const updateSettings = useCallback(
+    async (partial: Partial<Settings>): Promise<void> => {
+      const nextSettings = await profileRepository.saveSettings(partial);
+      setSettings(nextSettings);
+
+      if (
+        partial.remindersEnabled !== undefined ||
+        partial.hideMedicationInNotifications !== undefined
+      ) {
+        const current = latestRef.current;
+        await syncAndPersistOccurrences(
+          current.doseOccurrences,
+          current.doseActions,
+          nextSettings
+        );
+      }
+    },
+    [syncAndPersistOccurrences]
+  );
+
+  const enableReminders = useCallback(async (): Promise<NotificationPermissionStatus> => {
+    const permStatus = await requestNotificationPermission();
+    setNotificationPermission(permStatus);
+    const enabled = permStatus === 'granted';
+    const nextSettings = await profileRepository.saveSettings({
+      remindersEnabled: enabled,
+    });
     setSettings(nextSettings);
+
+    const current = latestRef.current;
+    await syncAndPersistOccurrences(
+      current.doseOccurrences,
+      current.doseActions,
+      nextSettings
+    );
+    return permStatus;
+  }, [syncAndPersistOccurrences]);
+
+  const refreshNotificationPermission =
+    useCallback(async (): Promise<NotificationPermissionStatus> => {
+      const permStatus = await getNotificationPermissionStatus();
+      setNotificationPermission(permStatus);
+      return permStatus;
+    }, []);
+
+  const openNotificationSettings = useCallback(async (): Promise<void> => {
+    await openSystemNotificationSettings();
   }, []);
 
   const getScheduleForMedication = useCallback(
@@ -138,13 +288,12 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         nextMeds,
         nextSchedules
       );
-      await doseRepository.saveOccurrences(reconciled);
       setMedications(nextMeds);
       setSchedules(nextSchedules);
-      setDoseOccurrences(reconciled);
+      await syncAndPersistOccurrences(reconciled, doseActions, settings);
       return medication;
     },
-    [medications, schedules, doseOccurrences, doseActions]
+    [medications, schedules, doseOccurrences, doseActions, settings, syncAndPersistOccurrences]
   );
 
   const updateMedication = useCallback(
@@ -162,13 +311,12 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         nextMeds,
         nextSchedules
       );
-      await doseRepository.saveOccurrences(reconciled);
       setMedications(nextMeds);
       setSchedules(nextSchedules);
-      setDoseOccurrences(reconciled);
+      await syncAndPersistOccurrences(reconciled, doseActions, settings);
       return medication;
     },
-    [medications, schedules, doseOccurrences, doseActions]
+    [medications, schedules, doseOccurrences, doseActions, settings, syncAndPersistOccurrences]
   );
 
   const deactivateMedication = useCallback(
@@ -181,29 +329,51 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         nextMeds,
         schedules
       );
-      await doseRepository.saveOccurrences(reconciled);
       setMedications(nextMeds);
-      setDoseOccurrences(reconciled);
+      await syncAndPersistOccurrences(reconciled, doseActions, settings);
     },
-    [medications, schedules, doseOccurrences, doseActions]
+    [medications, schedules, doseOccurrences, doseActions, settings, syncAndPersistOccurrences]
   );
 
   const recordDoseAction = useCallback(
     async (doseOccurrenceId: string, action: DoseActionType): Promise<DoseAction> => {
+      const target = latestRef.current.doseOccurrences.find(
+        (o) => o.id === doseOccurrenceId
+      );
+      if (target && target.notificationIds.length > 0) {
+        await cancelOccurrenceNotifications(target.notificationIds);
+      }
+
       const { action: recorded, allActions } = await doseRepository.recordDoseAction(
         doseOccurrenceId,
         action
       );
       setDoseActions(allActions);
+
+      const current = latestRef.current;
+      await syncAndPersistOccurrences(
+        current.doseOccurrences,
+        allActions,
+        current.settings
+      );
       return recorded;
     },
-    []
+    [syncAndPersistOccurrences]
   );
 
-  const undoDoseAction = useCallback(async (doseOccurrenceId: string): Promise<void> => {
-    const allActions = await doseRepository.undoDoseAction(doseOccurrenceId);
-    setDoseActions(allActions);
-  }, []);
+  const undoDoseAction = useCallback(
+    async (doseOccurrenceId: string): Promise<void> => {
+      const allActions = await doseRepository.undoDoseAction(doseOccurrenceId);
+      setDoseActions(allActions);
+      const current = latestRef.current;
+      await syncAndPersistOccurrences(
+        current.doseOccurrences,
+        allActions,
+        current.settings
+      );
+    },
+    [syncAndPersistOccurrences]
+  );
 
   const snoozeDose = useCallback(
     async (doseOccurrenceId: string, minutes = 10): Promise<void> => {
@@ -211,9 +381,14 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         doseOccurrenceId,
         minutes
       );
-      setDoseOccurrences(allOccurrences);
+      const current = latestRef.current;
+      await syncAndPersistOccurrences(
+        allOccurrences,
+        current.doseActions,
+        current.settings
+      );
     },
-    []
+    [syncAndPersistOccurrences]
   );
 
   const reconcileDoses = useCallback(async (): Promise<void> => {
@@ -223,11 +398,11 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       medications,
       schedules
     );
-    await doseRepository.saveOccurrences(reconciled);
-    setDoseOccurrences(reconciled);
-  }, [doseOccurrences, doseActions, medications, schedules]);
+    await syncAndPersistOccurrences(reconciled, doseActions, settings);
+  }, [doseOccurrences, doseActions, medications, schedules, settings, syncAndPersistOccurrences]);
 
   const deleteAllData = useCallback(async (): Promise<void> => {
+    await cancelAllScheduledNotifications();
     await Promise.all([
       profileRepository.deleteAllData(),
       medicationRepository.deleteAllMedicationData(),
@@ -259,11 +434,15 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       schedules,
       doseOccurrences,
       doseActions,
+      notificationPermission,
       isOnboarded,
       reload: loadInitialData,
       saveProfile,
       completeOnboarding,
       updateSettings,
+      enableReminders,
+      refreshNotificationPermission,
+      openNotificationSettings,
       getScheduleForMedication,
       addMedication,
       updateMedication,
@@ -284,11 +463,15 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       schedules,
       doseOccurrences,
       doseActions,
+      notificationPermission,
       isOnboarded,
       loadInitialData,
       saveProfile,
       completeOnboarding,
       updateSettings,
+      enableReminders,
+      refreshNotificationPermission,
+      openNotificationSettings,
       getScheduleForMedication,
       addMedication,
       updateMedication,

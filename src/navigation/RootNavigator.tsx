@@ -1,8 +1,12 @@
-import React from 'react';
-import { NavigationContainer } from '@react-navigation/native';
+import React, { useEffect, useRef } from 'react';
+import {
+  createNavigationContainerRef,
+  NavigationContainer,
+} from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { LoadingView } from '../components/LoadingView';
 import { useAppState } from '../state/AppContext';
+import { subscribeToNotificationResponses } from '../services/notifications/notificationService';
 import { colors, typography } from '../theme/tokens';
 import { MainStackParamList, OnboardingStackParamList } from './types';
 import { WelcomeScreen } from '../screens/onboarding/WelcomeScreen';
@@ -22,6 +26,7 @@ import { DoseHistoryScreen } from '../screens/reminders/DoseHistoryScreen';
 
 const OnboardingStack = createNativeStackNavigator<OnboardingStackParamList>();
 const MainStack = createNativeStackNavigator<MainStackParamList>();
+const navigationRef = createNavigationContainerRef<MainStackParamList>();
 
 const sharedScreenOptions = {
   headerStyle: {
@@ -122,7 +127,38 @@ function MainNavigator() {
 }
 
 export function RootNavigator() {
-  const { status, error, isOnboarded, reload } = useAppState();
+  const { status, error, isOnboarded, reload, recordDoseAction, snoozeDose } =
+    useAppState();
+  const pendingOccurrenceIdRef = useRef<string | null>(null);
+
+  const navigateToDose = (occurrenceId: string) => {
+    if (navigationRef.isReady()) {
+      navigationRef.navigate('DoseDetails', { occurrenceId });
+    } else {
+      pendingOccurrenceIdRef.current = occurrenceId;
+    }
+  };
+
+  useEffect(() => {
+    if (status !== 'ready' || !isOnboarded) return;
+
+    const unsubscribe = subscribeToNotificationResponses({
+      onOpenDose: (occurrenceId) => {
+        navigateToDose(occurrenceId);
+      },
+      onMarkTaken: async (occurrenceId) => {
+        await recordDoseAction(occurrenceId, 'taken');
+      },
+      onSnooze: async (occurrenceId) => {
+        await snoozeDose(occurrenceId, 10);
+      },
+      onSkip: async (occurrenceId) => {
+        await recordDoseAction(occurrenceId, 'skipped');
+      },
+    });
+
+    return unsubscribe;
+  }, [status, isOnboarded, recordDoseAction, snoozeDose]);
 
   // Wait for storage initialization before deciding which flow to show
   // so returning users never see an onboarding flash.
@@ -135,7 +171,16 @@ export function RootNavigator() {
   }
 
   return (
-    <NavigationContainer>
+    <NavigationContainer
+      ref={navigationRef}
+      onReady={() => {
+        if (pendingOccurrenceIdRef.current && isOnboarded) {
+          const targetId = pendingOccurrenceIdRef.current;
+          pendingOccurrenceIdRef.current = null;
+          navigationRef.navigate('DoseDetails', { occurrenceId: targetId });
+        }
+      }}
+    >
       {isOnboarded ? <MainNavigator /> : <OnboardingNavigator />}
     </NavigationContainer>
   );

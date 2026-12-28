@@ -22,7 +22,15 @@ import { formatTimeForDisplay } from '../../utils/medicationValidation';
 type Props = NativeStackScreenProps<MainStackParamList, 'Reminders'>;
 
 export function RemindersScreen({ navigation }: Props) {
-  const { activeMedications, doseOccurrences, doseActions, settings } = useAppState();
+  const {
+    activeMedications,
+    doseOccurrences,
+    doseActions,
+    settings,
+    notificationPermission,
+    enableReminders,
+    openNotificationSettings,
+  } = useAppState();
   const now = new Date();
 
   const todayDoses = useMemo(
@@ -51,6 +59,52 @@ export function RemindersScreen({ navigation }: Props) {
         showsVerticalScrollIndicator={false}
       >
         <View style={styles.content}>
+          {/* Notification permission / status notice */}
+          {notificationPermission === 'denied' ? (
+            <View style={styles.permissionWarning}>
+              <View style={styles.permissionHeader}>
+                <MaterialIcons name="notifications-off" size={24} color={colors.warning} />
+                <Text style={styles.permissionTitle}>Notifications Are Blocked</Text>
+              </View>
+              <Text style={styles.permissionText}>
+                You won’t receive reminder alerts until notifications are allowed in your
+                device settings.
+              </Text>
+              <PrimaryButton
+                label="Open Device Settings"
+                icon="settings"
+                variant="secondary"
+                onPress={() => {
+                  void openNotificationSettings();
+                }}
+              />
+            </View>
+          ) : notificationPermission === 'unavailable' ? (
+            <View style={styles.permissionInfo}>
+              <MaterialIcons name="info-outline" size={22} color={colors.info} />
+              <Text style={styles.permissionInfoText}>
+                Local reminder notifications are only available on Android and iOS devices.
+              </Text>
+            </View>
+          ) : !settings.remindersEnabled ? (
+            <View style={styles.permissionWarning}>
+              <View style={styles.permissionHeader}>
+                <MaterialIcons name="notifications-paused" size={24} color={colors.warning} />
+                <Text style={styles.permissionTitle}>Reminders Are Off</Text>
+              </View>
+              <Text style={styles.permissionText}>
+                Turn on reminders to get notified when a scheduled dose is due.
+              </Text>
+              <PrimaryButton
+                label="Enable Reminders"
+                icon="notifications-active"
+                onPress={() => {
+                  void enableReminders();
+                }}
+              />
+            </View>
+          ) : null}
+
           {/* Top action bar: Full Medication Log */}
           <View style={styles.topActions}>
             <PrimaryButton
@@ -266,6 +320,46 @@ const styles = StyleSheet.create({
   },
   topActions: {
     marginBottom: spacing.lg,
+  },
+  permissionWarning: {
+    backgroundColor: colors.warningSoft,
+    borderWidth: 2,
+    borderColor: '#FCD34D',
+    borderRadius: radii.lg,
+    padding: spacing.md,
+    marginBottom: spacing.lg,
+    gap: spacing.sm,
+  },
+  permissionHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.xs,
+  },
+  permissionTitle: {
+    fontSize: typography.bodyLarge,
+    fontWeight: '800',
+    color: colors.warning,
+  },
+  permissionText: {
+    fontSize: typography.caption,
+    color: colors.textPrimary,
+    lineHeight: 22,
+  },
+  permissionInfo: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+    backgroundColor: colors.infoSoft,
+    borderRadius: radii.md,
+    padding: spacing.md,
+    marginBottom: spacing.lg,
+  },
+  permissionInfoText: {
+    flex: 1,
+    fontSize: typography.caption,
+    color: colors.info,
+    fontWeight: '600',
+    lineHeight: 22,
   },
   sectionHeading: {
     fontSize: typography.title,
