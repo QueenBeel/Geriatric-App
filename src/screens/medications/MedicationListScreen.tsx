@@ -53,6 +53,12 @@ export function MedicationListScreen({ navigation }: Props) {
                   onPress={() =>
                     navigation.navigate('MedicationDetails', { medicationId: med.id })
                   }
+                  onPressLog={() =>
+                    navigation.navigate('DoseHistory', {
+                      medicationId: med.id,
+                      medicationName: med.name,
+                    })
+                  }
                 />
               ))}
             </View>

@@ -53,6 +53,39 @@ export interface MedicationFormInput {
   reminderNote?: string;
 }
 
+export interface MedicationSnapshot {
+  name: string;
+  strength: string;
+  amountPerDose: string;
+  instructions?: string;
+  reminderNote?: string;
+}
+
+export interface DoseOccurrence {
+  id: string;
+  medicationId: string;
+  scheduleId: string;
+  scheduleRevision: number;
+  date: string; // Local "YYYY-MM-DD"
+  localTime: string; // "HH:MM" (24-hour)
+  scheduledAt: string; // ISO-8601 timestamp
+  medicationSnapshot: MedicationSnapshot;
+  notificationIds: string[];
+  snoozedUntil?: string; // ISO-8601 timestamp
+}
+
+export type DoseActionType = 'taken' | 'skipped';
+
+export interface DoseAction {
+  id: string;
+  doseOccurrenceId: string;
+  action: DoseActionType;
+  recordedAt: string; // ISO-8601 timestamp
+  undoneAt?: string; // ISO-8601 timestamp
+}
+
+export type DoseStatus = 'upcoming' | 'due' | 'overdue' | 'taken' | 'skipped';
+
 export type TimeFormat = '12h' | '24h';
 
 export interface Settings {

@@ -1,27 +1,86 @@
-import React from 'react';
+import React, { useMemo } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { MaterialIcons } from '@expo/vector-icons';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { MainStackParamList } from '../../navigation/types';
 import { ActionRow } from '../../components/ActionRow';
+import { StatusBadge } from '../../components/StatusBadge';
 import { useAppState } from '../../state/AppContext';
+import {
+  deriveDoseStatus,
+  formatDateHeading,
+  getActionableDueOccurrences,
+  getActiveActionForOccurrence,
+  getNextScheduledDose,
+  getTodayOccurrences,
+} from '../../domain/doseScheduling';
 import { colors, radii, spacing, touchTargets, typography } from '../../theme/tokens';
+import { formatTimeForDisplay } from '../../utils/medicationValidation';
 import { formatTodayDate, getTimeGreeting } from '../../utils/validation';
 
 type Props = NativeStackScreenProps<MainStackParamList, 'Home'>;
 
 export function HomeScreen({ navigation }: Props) {
-  const { profile, activeMedications } = useAppState();
+  const { profile, activeMedications, doseOccurrences, doseActions, settings } =
+    useAppState();
   const firstName = profile?.fullName.trim().split(/\s+/)[0] || 'there';
   const greeting = `${getTimeGreeting()}, ${firstName}`;
   const todayLabel = formatTodayDate();
+  const now = new Date();
+
+  const todayDoses = useMemo(
+    () => getTodayOccurrences(doseOccurrences, now),
+    [doseOccurrences]
+  );
+
+  const dueDoses = useMemo(
+    () => getActionableDueOccurrences(doseOccurrences, doseActions, now),
+    [doseOccurrences, doseActions]
+  );
+
+  const nextDose = useMemo(
+    () => getNextScheduledDose(doseOccurrences, doseActions, now),
+    [doseOccurrences, doseActions]
+  );
+
+  const todayTakenCount = useMemo(() => {
+    let count = 0;
+    for (const occ of todayDoses) {
+      const action = getActiveActionForOccurrence(occ.id, doseActions);
+      if (deriveDoseStatus(occ, action, now) === 'taken') {
+        count += 1;
+      }
+    }
+    return count;
+  }, [todayDoses, doseActions]);
+
   const medCountSubtitle =
     activeMedications.length === 0
       ? 'Add, view, edit, or remove medications'
       : activeMedications.length === 1
         ? '1 active medication'
         : `${activeMedications.length} active medications`;
+
+  const remindersSubtitle =
+    todayDoses.length === 0
+      ? 'View today’s doses and upcoming schedules'
+      : `${todayTakenCount} of ${todayDoses.length} doses taken today`;
+
+  const markAsTakenSubtitle =
+    dueDoses.length === 0
+      ? 'No medication is due right now.'
+      : dueDoses.length === 1
+        ? `${dueDoses[0].medicationSnapshot.name} is due now`
+        : `${dueDoses.length} doses are due right now`;
+
+  const handleMarkAsTakenPress = () => {
+    if (dueDoses.length === 1) {
+      navigation.navigate('DoseDetails', { occurrenceId: dueDoses[0].id });
+    } else {
+      navigation.navigate('DoseSelection');
+    }
+  };
 
   return (
     <SafeAreaView style={styles.safeArea}>
@@ -102,33 +161,68 @@ export function HomeScreen({ navigation }: Props) {
           </View>
 
           {/* Next Dose summary card */}
-          <View style={styles.nextDoseCard}>
-            <View style={styles.nextDoseHeader}>
-              <MaterialIcons name="schedule" size={24} color={colors.primary} />
-              <Text style={styles.nextDoseLabel}>Next Scheduled Dose</Text>
+          {nextDose ? (
+            <Pressable
+              onPress={() =>
+                navigation.navigate('DoseDetails', {
+                  occurrenceId: nextDose.occurrence.id,
+                })
+              }
+              accessibilityRole="button"
+              accessibilityLabel={`Next scheduled dose: ${nextDose.occurrence.medicationSnapshot.name} at ${formatTimeForDisplay(nextDose.occurrence.localTime, settings.timeFormat)}`}
+              accessibilityHint="Opens dose details"
+              style={({ pressed }) => [
+                styles.nextDoseCard,
+                nextDose.status === 'due' && styles.nextDoseCardDue,
+                pressed && styles.nextDoseCardPressed,
+              ]}
+            >
+              <View style={styles.nextDoseTopRow}>
+                <View style={styles.nextDoseHeader}>
+                  <MaterialIcons name="schedule" size={24} color={colors.primary} />
+                  <Text style={styles.nextDoseLabel}>Next Scheduled Dose</Text>
+                </View>
+                <StatusBadge status={nextDose.status} />
+              </View>
+              <Text style={styles.nextDoseValue}>
+                {nextDose.occurrence.medicationSnapshot.name} ·{' '}
+                {formatTimeForDisplay(nextDose.occurrence.localTime, settings.timeFormat)}
+              </Text>
+              <Text style={styles.nextDoseSubtext}>
+                {formatDateHeading(nextDose.occurrence.date, now)} ·{' '}
+                {nextDose.occurrence.medicationSnapshot.strength} (
+                {nextDose.occurrence.medicationSnapshot.amountPerDose})
+              </Text>
+              {nextDose.occurrence.medicationSnapshot.reminderNote ? (
+                <Text style={styles.nextDoseNote} numberOfLines={2}>
+                  Note: {nextDose.occurrence.medicationSnapshot.reminderNote}
+                </Text>
+              ) : null}
+            </Pressable>
+          ) : (
+            <View style={styles.nextDoseCard}>
+              <View style={styles.nextDoseHeader}>
+                <MaterialIcons name="schedule" size={24} color={colors.primary} />
+                <Text style={styles.nextDoseLabel}>Next Scheduled Dose</Text>
+              </View>
+              <Text style={styles.nextDoseValue}>No medication is due right now.</Text>
+              <Text style={styles.nextDoseSubtext}>
+                {activeMedications.length === 0
+                  ? 'Once you add your medications, your upcoming doses will appear here.'
+                  : 'You have no upcoming scheduled doses in the next 7 days.'}
+              </Text>
             </View>
-            <Text style={styles.nextDoseValue}>No medication is due right now.</Text>
-            <Text style={styles.nextDoseSubtext}>
-              Once you add your medications, your upcoming doses will appear here.
-            </Text>
-          </View>
+          )}
 
           {/* Main Medication Actions */}
           <Text style={styles.actionsHeading}>Medications</Text>
 
           <ActionRow
             title="Medication Reminders"
-            subtitle="View today’s doses and upcoming schedules"
+            subtitle={remindersSubtitle}
             icon="notifications-active"
             accessibilityHint="Opens today's medication reminders"
-            onPress={() =>
-              navigation.navigate('FeaturePlaceholder', {
-                title: 'Medication Reminders',
-                message:
-                  'Today’s dose list and local notification scheduling will be implemented in Phases 5 and 6.',
-                phaseLabel: 'Phases 5–6',
-              })
-            }
+            onPress={() => navigation.navigate('Reminders')}
           />
 
           <ActionRow
@@ -141,17 +235,10 @@ export function HomeScreen({ navigation }: Props) {
 
           <ActionRow
             title="Mark as Taken"
-            subtitle="No medication is due right now."
+            subtitle={markAsTakenSubtitle}
             icon="check-circle"
             accessibilityHint="Confirm a scheduled medication dose as taken"
-            onPress={() =>
-              navigation.navigate('FeaturePlaceholder', {
-                title: 'Mark as Taken',
-                message:
-                  'No medication is due right now. Dose confirmation and Undo actions will be implemented in Phase 5.',
-                phaseLabel: 'Phase 5',
-              })
-            }
+            onPress={handleMarkAsTakenPress}
           />
         </View>
       </ScrollView>
@@ -271,16 +358,29 @@ const styles = StyleSheet.create({
   nextDoseCard: {
     backgroundColor: colors.surface,
     borderRadius: radii.lg,
-    borderWidth: 1,
+    borderWidth: 2,
     borderColor: colors.border,
     padding: spacing.lg,
     marginBottom: spacing.xl,
+  },
+  nextDoseCardDue: {
+    borderColor: colors.primary,
+  },
+  nextDoseCardPressed: {
+    backgroundColor: colors.surfaceMuted,
+  },
+  nextDoseTopRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    flexWrap: 'wrap',
+    gap: spacing.xs,
+    marginBottom: spacing.sm,
   },
   nextDoseHeader: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.xs,
-    marginBottom: spacing.sm,
   },
   nextDoseLabel: {
     fontSize: typography.caption,
@@ -298,6 +398,12 @@ const styles = StyleSheet.create({
   nextDoseSubtext: {
     fontSize: typography.caption,
     color: colors.textSecondary,
+    lineHeight: 22,
+  },
+  nextDoseNote: {
+    fontSize: typography.caption,
+    color: colors.textMuted,
+    marginTop: spacing.xs,
     lineHeight: 22,
   },
   actionsHeading: {

@@ -15,6 +15,10 @@ import { EmergencyHelpScreen } from '../screens/emergency/EmergencyHelpScreen';
 import { MedicationListScreen } from '../screens/medications/MedicationListScreen';
 import { MedicationFormScreen } from '../screens/medications/MedicationFormScreen';
 import { MedicationDetailsScreen } from '../screens/medications/MedicationDetailsScreen';
+import { RemindersScreen } from '../screens/reminders/RemindersScreen';
+import { DoseSelectionScreen } from '../screens/reminders/DoseSelectionScreen';
+import { DoseDetailsScreen } from '../screens/reminders/DoseDetailsScreen';
+import { DoseHistoryScreen } from '../screens/reminders/DoseHistoryScreen';
 
 const OnboardingStack = createNativeStackNavigator<OnboardingStackParamList>();
 const MainStack = createNativeStackNavigator<MainStackParamList>();
@@ -87,6 +91,26 @@ function MainNavigator() {
         name="MedicationDetails"
         component={MedicationDetailsScreen}
         options={{ title: 'Medication Details' }}
+      />
+      <MainStack.Screen
+        name="Reminders"
+        component={RemindersScreen}
+        options={{ title: 'Medication Reminders' }}
+      />
+      <MainStack.Screen
+        name="DoseSelection"
+        component={DoseSelectionScreen}
+        options={{ title: 'Mark as Taken' }}
+      />
+      <MainStack.Screen
+        name="DoseDetails"
+        component={DoseDetailsScreen}
+        options={{ title: 'Dose Details' }}
+      />
+      <MainStack.Screen
+        name="DoseHistory"
+        component={DoseHistoryScreen}
+        options={{ title: 'Medication Log' }}
       />
       <MainStack.Screen
         name="FeaturePlaceholder"
