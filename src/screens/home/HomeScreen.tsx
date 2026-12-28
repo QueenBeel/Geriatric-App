@@ -30,28 +30,75 @@ export function HomeScreen({ navigation }: Props) {
         showsVerticalScrollIndicator={false}
       >
         <View style={styles.content}>
-          {/* Header: Greeting, date, and Profile button */}
-          <View style={styles.headerRow}>
-            <View style={styles.headerText}>
-              <Text style={styles.dateText}>{todayLabel}</Text>
-              <Text style={styles.greetingText} accessibilityRole="header">
-                {greeting}
-              </Text>
-            </View>
-
+          {/* Top Bar: Profile (top-left) and Feeling Overview Calendar (top-right) */}
+          <View style={styles.topBar}>
             <Pressable
               onPress={() => navigation.navigate('ProfileSettings')}
               accessibilityRole="button"
               accessibilityLabel="Profile and Settings"
-              accessibilityHint="Edit your profile, emergency contact, and app preferences"
+              accessibilityHint="Edit your name, contacts, phone number, and preferences"
               style={({ pressed }) => [
-                styles.profileButton,
-                pressed && styles.profileButtonPressed,
+                styles.topBarButton,
+                pressed && styles.topBarButtonPressed,
               ]}
             >
               <MaterialIcons name="person" size={24} color={colors.primary} />
-              <Text style={styles.profileButtonText}>Profile</Text>
+              <Text style={styles.topBarButtonText}>Profile</Text>
             </Pressable>
+
+            <Pressable
+              onPress={() =>
+                navigation.navigate('FeaturePlaceholder', {
+                  title: 'Feeling Overview',
+                  message:
+                    'Your daily symptom & pain check-in and monthly doctor summary calendar will be implemented next.',
+                  phaseLabel: 'Symptom & Feeling Overview',
+                })
+              }
+              accessibilityRole="button"
+              accessibilityLabel="Feeling Overview Calendar"
+              accessibilityHint="Opens the calendar overview of how you have been feeling"
+              style={({ pressed }) => [
+                styles.topBarButton,
+                pressed && styles.topBarButtonPressed,
+              ]}
+            >
+              <MaterialIcons name="calendar-month" size={24} color={colors.primary} />
+              <Text style={styles.topBarButtonText}>Feeling</Text>
+            </Pressable>
+          </View>
+
+          {/* Greeting and Date */}
+          <View style={styles.greetingBlock}>
+            <Text style={styles.dateText}>{todayLabel}</Text>
+            <Text style={styles.greetingText} accessibilityRole="header">
+              {greeting}
+            </Text>
+          </View>
+
+          {/* Big Circular Bright-Red SOS Button */}
+          <View style={styles.sosSection}>
+            <View style={styles.sosHalo}>
+              <Pressable
+                onPress={() => navigation.navigate('EmergencyHelp')}
+                accessibilityRole="button"
+                accessibilityLabel="SOS Emergency Help"
+                accessibilityHint="Opens the emergency contact screen with two-step call confirmation"
+                style={({ pressed }) => [
+                  styles.sosCircle,
+                  pressed && styles.sosCirclePressed,
+                ]}
+              >
+                <MaterialIcons name="emergency" size={40} color={colors.textOnDanger} />
+                <Text style={styles.sosLabel}>SOS</Text>
+                <Text style={styles.sosSubLabel}>Emergency Help</Text>
+              </Pressable>
+            </View>
+            {profile?.emergencyContactName ? (
+              <Text style={styles.sosContactCaption}>
+                Emergency Contact: {profile.emergencyContactName}
+              </Text>
+            ) : null}
           </View>
 
           {/* Next Dose summary card */}
@@ -66,29 +113,8 @@ export function HomeScreen({ navigation }: Props) {
             </Text>
           </View>
 
-          {/* Four main Home actions in exact README order */}
-          <Text style={styles.actionsHeading}>Main Actions</Text>
-
-          <ActionRow
-            title="SOS / Emergency Help"
-            subtitle={
-              profile
-                ? `Contact: ${profile.emergencyContactName}`
-                : 'View and call your emergency contact'
-            }
-            icon="emergency"
-            variant="danger"
-            accessibilityHint="Opens the emergency contact screen"
-            onPress={() =>
-              navigation.navigate('FeaturePlaceholder', {
-                title: 'Emergency Help',
-                message:
-                  'Full dialer integration is planned for Phase 7. Your saved emergency contact details are shown below.',
-                phaseLabel: 'Phase 7',
-                showEmergencyPreview: true,
-              })
-            }
-          />
+          {/* Main Medication Actions */}
+          <Text style={styles.actionsHeading}>Medications</Text>
 
           <ActionRow
             title="Medication Reminders"
@@ -147,15 +173,36 @@ const styles = StyleSheet.create({
     maxWidth: 560,
     alignSelf: 'center',
   },
-  headerRow: {
+  topBar: {
     flexDirection: 'row',
-    alignItems: 'flex-start',
+    alignItems: 'center',
     justifyContent: 'space-between',
     gap: spacing.md,
-    marginBottom: spacing.lg,
+    marginBottom: spacing.md,
   },
-  headerText: {
-    flex: 1,
+  topBarButton: {
+    minHeight: touchTargets.min,
+    minWidth: touchTargets.min,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.xs,
+    backgroundColor: colors.surface,
+    borderWidth: 2,
+    borderColor: colors.primary,
+    borderRadius: radii.md,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.xs,
+  },
+  topBarButtonPressed: {
+    backgroundColor: colors.primarySoft,
+  },
+  topBarButtonText: {
+    fontSize: typography.label,
+    fontWeight: '700',
+    color: colors.primary,
+  },
+  greetingBlock: {
+    marginBottom: spacing.lg,
   },
   dateText: {
     fontSize: typography.caption,
@@ -169,26 +216,57 @@ const styles = StyleSheet.create({
     color: colors.textPrimary,
     lineHeight: 32,
   },
-  profileButton: {
-    minHeight: touchTargets.min,
-    minWidth: touchTargets.min,
-    flexDirection: 'row',
+  sosSection: {
     alignItems: 'center',
-    gap: spacing.xs,
-    backgroundColor: colors.surface,
-    borderWidth: 2,
-    borderColor: colors.primary,
-    borderRadius: radii.md,
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.xs,
+    marginBottom: spacing.xl,
   },
-  profileButtonPressed: {
-    backgroundColor: colors.primarySoft,
+  sosHalo: {
+    width: 184,
+    height: 184,
+    borderRadius: 92,
+    backgroundColor: colors.sosHalo,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
-  profileButtonText: {
-    fontSize: typography.label,
+  sosCircle: {
+    width: 160,
+    height: 160,
+    borderRadius: 80,
+    backgroundColor: colors.sosRed,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 4,
+    borderColor: '#FFFFFF',
+    shadowColor: colors.sosRed,
+    shadowOffset: { width: 0, height: 6 },
+    shadowOpacity: 0.35,
+    shadowRadius: 10,
+    elevation: 8,
+    paddingHorizontal: spacing.sm,
+  },
+  sosCirclePressed: {
+    backgroundColor: colors.sosRedPressed,
+    transform: [{ scale: 0.97 }],
+  },
+  sosLabel: {
+    fontSize: typography.titleLarge,
+    fontWeight: '900',
+    color: colors.textOnDanger,
+    letterSpacing: 1,
+    marginTop: 2,
+  },
+  sosSubLabel: {
+    fontSize: 14,
     fontWeight: '700',
-    color: colors.primary,
+    color: '#FEE2E2',
+    textAlign: 'center',
+  },
+  sosContactCaption: {
+    fontSize: typography.caption,
+    fontWeight: '600',
+    color: colors.textSecondary,
+    marginTop: spacing.sm,
+    textAlign: 'center',
   },
   nextDoseCard: {
     backgroundColor: colors.surface,

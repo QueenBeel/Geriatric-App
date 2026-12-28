@@ -23,6 +23,9 @@ export const colors = {
   dangerPressed: '#991B1B',
   dangerSoft: '#FEE2E2',
   dangerBorder: '#FCA5A5',
+  sosRed: '#EF4444',
+  sosRedPressed: '#DC2626',
+  sosHalo: '#FECACA',
 
   // Semantic accents
   info: '#1D4ED8',

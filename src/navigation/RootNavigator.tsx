@@ -11,6 +11,7 @@ import { ReminderPermissionScreen } from '../screens/onboarding/ReminderPermissi
 import { HomeScreen } from '../screens/home/HomeScreen';
 import { FeaturePlaceholderScreen } from '../screens/home/FeaturePlaceholderScreen';
 import { ProfileSettingsScreen } from '../screens/settings/ProfileSettingsScreen';
+import { EmergencyHelpScreen } from '../screens/emergency/EmergencyHelpScreen';
 import { MedicationListScreen } from '../screens/medications/MedicationListScreen';
 import { MedicationFormScreen } from '../screens/medications/MedicationFormScreen';
 import { MedicationDetailsScreen } from '../screens/medications/MedicationDetailsScreen';
@@ -66,6 +67,11 @@ function MainNavigator() {
         name="ProfileSettings"
         component={ProfileSettingsScreen}
         options={{ title: 'Profile & Settings' }}
+      />
+      <MainStack.Screen
+        name="EmergencyHelp"
+        component={EmergencyHelpScreen}
+        options={{ title: 'Emergency Help' }}
       />
       <MainStack.Screen
         name="MedicationList"
