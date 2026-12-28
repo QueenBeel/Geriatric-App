@@ -320,3 +320,10 @@ Before publication, verify the then-current Android and Google Play requirements
 **Design link:** [Figma Design Prototype](https://www.figma.com/design/XfrZXAsCjrmirG16eyNGBc/Untitled?node-id=0-1&t=Kvumfc2eUK80ZSB6-1)
 
 **License:** To be decided before distributing source code.
+
+
+- The SOS button should be a big circular button that is bright red and easy to see.
+- The overview of how they are feeling should be on the calendar icon, which they can see in the top right corner.
+- During the setup for their account, they can choose to add more family members and choose who will be the emergency contact (they can also choose multiple family members if needed).
+- After hitting the take button, they can go back to that scheduled medicine and see that they have already taken this medicine, and see the time they took the medicine as well, (dictated by whatever time they hit the 'take' button). This will come up as a reminder, there should be a button on the rightmost side of the medicines that will take them to a log of when they took their medications.
+- During setup, they should be allowed to choose 12-hour format or 24-hour format.
